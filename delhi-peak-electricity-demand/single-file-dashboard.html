@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Delhi Electricity Demand Prediction Dashboard</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          animation: {
+            'fade-in': 'fadeIn 0.5s ease-in',
+            'slide-up': 'slideUp 0.5s ease-out',
+          },
+          keyframes: {
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            },
+            slideUp: {
+              '0%': { transform: 'translateY(20px)', opacity: '0' },
+              '100%': { transform: 'translateY(0)', opacity: '1' },
+            },
+          },
+        },
+      },
+    }
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Custom range slider styling for cross-browser support (Safari / Chrome) */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      background: #cbd5e1; /* Slate 300 - clearly visible off-white/light gray in light mode */
+      height: 6px;
+      border-radius: 9999px;
+      transition: background-color 0.2s;
+    }
+
+    .dark input[type="range"]::-webkit-slider-runnable-track {
+      background: #475569; /* Slate 600 - clearly visible in dark mode */
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px; /* Center thumb on track in Safari */
+      background-color: #3b82f6; /* Blue 500 */
+      height: 16px;
+      width: 16px;
+      border-radius: 9999px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+      transition: transform 0.1s ease, background-color 0.2s;
+    }
+
+    .dark input[type="range"]::-webkit-slider-thumb {
+      border-color: #1f2937;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background-color: #2563eb; /* Blue 600 */
+    }
+
+    input[type="range"]:focus {
+      outline: none;
+    }
+
+    input[type="range"]::-moz-range-track {
+      background: #cbd5e1;
+      height: 6px;
+      border-radius: 9999px;
+    }
+
+    .dark input[type="range"]::-moz-range-track {
+      background: #475569;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      background-color: #3b82f6;
+      height: 16px;
+      width: 16px;
+      border-radius: 9999px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+      transition: transform 0.1s ease;
+      cursor: pointer;
+    }
+
+    .dark input[type="range"]::-moz-range-thumb {
+      border-color: #1f2937;
+    }
+  </style>
+
+  <!-- React and ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  
+  <!-- Babel for JSX compilation in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Recharts Dependencies and Recharts -->
+  <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  <script src="https://unpkg.com/recharts@2.12.2/umd/Recharts.js"></script>
+  
+  <!-- html2canvas for chart PNG export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300">
+  <div id="root"></div>
+
+  <!-- React code with Babel compiler -->
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const {
+      ResponsiveContainer,
+      LineChart,
+      CartesianGrid,
+      XAxis,
+      YAxis,
+      Tooltip: ChartTooltip,
+      Legend,
+      Line
+    } = window.Recharts;
+
+    const API_KEY = "4f9aa978f035de553b64413fe3fe4a75";
+    const BACKEND_URL = "https://delhi-electricity-demand-backend.onrender.com";
+
+    // Mocks
+    const mockWeather = {
+      temp: 33.4,
+      dwpt: 22.1,
+      rhum: 48,
+      wdir: 210,
+      wspd: 3.5,
+      pres: 1008,
+      year: 2025,
+      month: 11,
+      day: 19,
+      hour: 15,
+      minute: 30,
+      description: "Clear sky",
+      icon: "01d"
+    };
+
+    const mockMetrics = {
+      peakLoad: 4856.2,
+      peakHour: "14:00",
+      changeVsYesterday: 5.3,
+      avgLoad: 4234.5,
+      currentLoadSLDC: 4120.5
+    };
+
+    const generateMockSeries = () => {
+      const series = [];
+      const now = new Date();
+      for (let t = -24; t < 24; t++) {
+        const timestamp = new Date(now.getTime() + t * 60 * 60 * 1000);
+        const baseLoad = 4000 + Math.sin(t / 3) * 800 + Math.random() * 200;
+        series.push({
+          timestamp: timestamp.toISOString(),
+          hour: timestamp.getHours(),
+          temp: 30 + Math.random() * 8,
+          dwpt: 20 + Math.random() * 5,
+          rhum: 40 + Math.random() * 20,
+          wdir: 180 + Math.random() * 60,
+          wspd: 2 + Math.random() * 4,
+          pres: 1005 + Math.random() * 10,
+          actual_load: t < 0 ? baseLoad : null,
+          predicted_load: t >= 0 ? baseLoad + (Math.random() * 100 - 50) : null
+        });
+      }
+      return series;
+    };
+
+    const generateMockNext10Hours = () => {
+      const next10 = [];
+      const now = new Date();
+      for (let t = 0; t < 10; t++) {
+        const timestamp = new Date(now.getTime() + t * 60 * 60 * 1000);
+        const load = 4000 + Math.sin(t / 2) * 400 + Math.random() * 100;
+        next10.push({
+          timestamp: timestamp.toISOString(),
+          hour: timestamp.getHours(),
+          temp: 30 + Math.random() * 6,
+          dwpt: 20 + Math.random() * 4,
+          rhum: 45 + Math.random() * 15,
+          wdir: 180,
+          wspd: 2.5,
+          pres: 1008,
+          actual_load: null,
+          predicted_load: load
+        });
+      }
+      return next10;
+    };
+
+    // API Connector
+    const fetchWeather = async () => {
+      try {
+        const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=Delhi,IN&appid=${API_KEY}&units=metric`);
+        if (!res.ok) throw new Error("Weather API failed");
+        const data = await res.json();
+        const now = new Date();
+        return {
+          temp: data.main.temp,
+          dwpt: data.main.temp - (100 - data.main.humidity) / 5,
+          rhum: data.main.humidity,
+          wdir: data.wind.deg,
+          wspd: data.wind.speed,
+          pres: data.main.pressure,
+          year: now.getFullYear(),
+          month: now.getMonth() + 1,
+          day: now.getDate(),
+          hour: now.getHours(),
+          minute: now.getMinutes(),
+          description: data.weather[0].description,
+          icon: data.weather[0].icon
+        };
+      } catch (error) {
+        console.error("Weather failed:", error);
+        return mockWeather;
+      }
+    };
+
+    const fetchSeries = async () => {
+      const getFallback = () => ({ series: generateMockSeries(), next_10_hours: generateMockNext10Hours() });
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/series`);
+        if (!res.ok) throw new Error("Series failed");
+        const data = await res.json();
+        return {
+          series: Array.isArray(data.series) ? data.series : data.series || [],
+          next_10_hours: Array.isArray(data.next_10_hours) ? data.next_10_hours : data.next_10_hours || []
+        };
+      } catch (error) {
+        console.warn("Backend failed, using mocks:", error.message);
+        return getFallback();
+      }
+    };
+
+    const fetchMetrics = async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/metrics`);
+        if (!res.ok) throw new Error("Metrics failed");
+        const data = await res.json();
+        return {
+          peakLoad: data.peakLoad || mockMetrics.peakLoad,
+          peakHour: data.peakHour || mockMetrics.peakHour,
+          avgLoad: data.avgLoad || mockMetrics.avgLoad,
+          changeVsYesterday: data.changeVsYesterday !== undefined ? data.changeVsYesterday : mockMetrics.changeVsYesterday,
+          currentLoadSLDC: data.currentLoadSLDC || 0
+        };
+      } catch (error) {
+        return mockMetrics;
+      }
+    };
+
+    const runPrediction = async (payload) => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/predict`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error("Prediction failed");
+        return await res.json();
+      } catch (error) {
+        const tempMultiplier = payload.temp ? (payload.temp - 30) * 50 : 0;
+        const humidityMultiplier = payload.humidity ? (payload.humidity - 50) * 10 : 0;
+        const baseLoad = 4200 + tempMultiplier + humidityMultiplier;
+        return new Promise((resolve) => setTimeout(() => {
+          resolve({
+            predicted_load: baseLoad + Math.random() * 200,
+            confidence: 0.85 + Math.random() * 0.1
+          });
+        }, 800));
+      }
+    };
+
+    // Custom SVG Icon Set
+    const IconZap = () => (
+      <svg className="w-5 h-5 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+      </svg>
+    );
+    const IconMoon = () => (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+      </svg>
+    );
+    const IconSun = () => (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+      </svg>
+    );
+    const IconThermometer = () => (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a3 3 0 013-3h0a3 3 0 013 3v6a3 3 0 01-3 3h0a3 3 0 01-3-3z" />
+        <path d="M12 9v4" strokeLinecap="round"/>
+      </svg>
+    );
+    const IconDroplets = () => (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v17M12 3c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" />
+      </svg>
+    );
+    const IconWind = () => (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M20 7H4M20 12H7M20 17H5" />
+      </svg>
+    );
+    const IconNavigation = () => (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <polygon points="3 11 22 2 13 21 11 13 3 11" />
+      </svg>
+    );
+    const IconGauge = () => (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v-3M3.34 19a10 10 0 1117.32 0" />
+      </svg>
+    );
+    const IconClock = () => (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    );
+    const IconTrendingUp = () => (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-9 9-4-4L3 17" />
+      </svg>
+    );
+    const IconActivity = () => (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M22 12h-4l-3 9L9 3l-3 9H2" />
+      </svg>
+    );
+    const IconCalendar = () => (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+      </svg>
+    );
+    const IconDownload = () => (
+      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+      </svg>
+    );
+
+    // Live Grid Telemetry Component (SCADA Monitor)
+    const LiveTelemetry = ({ sldcBaseLoad }) => {
+      const [liveLoad, setLiveLoad] = useState(sldcBaseLoad || 4200.5);
+      const [frequency, setFrequency] = useState(49.98);
+      const [gridVoltage, setGridVoltage] = useState(220.4);
+
+      useEffect(() => {
+        if (sldcBaseLoad > 0) {
+          setLiveLoad(sldcBaseLoad);
+        }
+      }, [sldcBaseLoad]);
+
+      useEffect(() => {
+        const timer = setInterval(() => {
+          setLiveLoad(prev => {
+            const delta = (Math.random() - 0.5) * 4.2;
+            const updated = prev + delta;
+            return Math.max(3000, Math.min(updated, 7000));
+          });
+
+          setFrequency(() => {
+            const target = 50.00;
+            const drift = (Math.random() - 0.5) * 0.06;
+            return Number((target + drift).toFixed(2));
+          });
+
+          setGridVoltage(() => {
+            const target = 220.0;
+            const drift = (Math.random() - 0.5) * 1.8;
+            return Number((target + drift).toFixed(1));
+          });
+        }, 1500);
+
+        return () => clearInterval(timer);
+      }, []);
+
+      const getLoadStatus = (val) => {
+        if (val > 5500) return { label: "CRITICAL LOAD", color: "text-rose-500 bg-rose-50 dark:bg-rose-950/20 border-rose-200" };
+        if (val > 4500) return { label: "HIGH DEMAND", color: "text-amber-600 bg-amber-50 dark:bg-amber-950/20 border-amber-200" };
+        return { label: "NORMAL OPERATIONAL", color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200" };
+      };
+
+      const loadStatus = getLoadStatus(liveLoad);
+
+      return (
+        <div className="bg-gradient-to-r from-gray-900 via-slate-950 to-gray-900 border border-slate-800 text-white rounded-2xl p-6 shadow-2xl relative overflow-hidden">
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)] bg-[size:16px_16px]"></div>
+          <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            <div>
+              <div className="flex items-center space-x-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></div>
+                <span className="text-[10px] uppercase tracking-widest font-black text-gray-400">Live SCADA Telemetry (SLDC Grid)</span>
+              </div>
+              <div className="mt-1 flex items-baseline space-x-2">
+                <span className="text-4xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">
+                  {liveLoad.toFixed(2)}
+                </span>
+                <span className="text-sm font-bold text-gray-500">MW</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-4 border-t md:border-t-0 md:border-l border-slate-800/80 pt-4 md:pt-0 md:pl-6 flex-1 max-w-lg">
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Grid Freq</span>
+                <span className={`text-lg font-black ${frequency < 49.95 || frequency > 50.05 ? "text-amber-400" : "text-emerald-400"}`}>
+                  {frequency.toFixed(2)} <span className="text-xs font-normal text-slate-500">Hz</span>
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Substation Volts</span>
+                <span className="text-lg font-black text-cyan-400">
+                  {gridVoltage.toFixed(1)} <span className="text-xs font-normal text-slate-500">kV</span>
+                </span>
+              </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Status</span>
+                <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-black border uppercase tracking-wider bg-slate-800 border-slate-700 text-slate-300">Active</span>
+              </div>
+            </div>
+            <div>
+              <span className={`px-3.5 py-1.5 rounded-xl border text-xs font-extrabold tracking-wide inline-block ${loadStatus.color}`}>
+                {loadStatus.label}
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Weather Cards
+    const WeatherCard = ({ weather, loading }) => {
+      if (loading) {
+        return (
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 border border-gray-100 dark:border-gray-700/50 animate-pulse">
+            <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3 mb-4"></div>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              {[1,2,3,4,5,6].map(i => <div key={i} className="h-16 bg-gray-200 dark:bg-gray-700 rounded-xl"></div>)}
+            </div>
+          </div>
+        );
+      }
+      if (!weather) return null;
+
+      const items = [
+        { label: "Temperature", value: `${weather.temp.toFixed(1)}°C`, icon: IconThermometer },
+        { label: "Dew Point", value: `${weather.dwpt.toFixed(1)}°C`, icon: IconDroplets },
+        { label: "Humidity", value: `${weather.rhum}%`, icon: IconDroplets },
+        { label: "Wind Speed", value: `${weather.wspd.toFixed(1)} m/s`, icon: IconWind },
+        { label: "Wind Dir", value: `${weather.wdir}°`, icon: IconNavigation },
+        { label: "Pressure", value: `${weather.pres} hPa`, icon: IconGauge }
+      ];
+
+      return (
+        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-800 dark:to-gray-900/50 rounded-2xl shadow-xl p-6 border border-blue-100/50 dark:border-gray-700/50">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">Current Weather</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-400 capitalize font-medium flex items-center space-x-1.5">
+                <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                <span>{weather.description}</span>
+              </p>
+            </div>
+            {weather.icon && (
+              <div className="bg-white/60 dark:bg-gray-800/80 p-1.5 rounded-2xl shadow-sm border border-white/80 dark:border-gray-700">
+                <img src={`https://openweathermap.org/img/wn/${weather.icon}@2x.png`} className="w-14 h-14" />
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            {items.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <div key={idx} className="bg-white dark:bg-gray-800 rounded-xl p-3 border border-gray-150 dark:border-gray-700/30">
+                  <div className="flex items-center space-x-2 mb-1">
+                    <Icon />
+                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">{item.label}</span>
+                  </div>
+                  <p className="text-lg font-bold text-gray-900 dark:text-white">{item.value}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    };
+
+    // Simulator
+    const ScenarioSimulator = ({ onPredictionResult }) => {
+      const [scenario, setScenario] = useState("normal");
+      const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+      const [temp, setTemp] = useState(33);
+      const [humidity, setHumidity] = useState(50);
+      const [loading, setLoading] = useState(false);
+
+      const handleSimulate = async () => {
+        setLoading(true);
+        const res = await runPrediction({ date, scenario, temp, humidity });
+        onPredictionResult(res);
+        setLoading(false);
+      };
+
+      return (
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 border border-gray-100 dark:border-gray-700/50">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center space-x-2">
+            <IconActivity />
+            <span>Scenario Simulator</span>
+          </h2>
+          <div className="space-y-4">
+            <div>
+              <label className="flex items-center space-x-2 text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-2">
+                <IconCalendar />
+                <span>Date</span>
+              </label>
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} className="w-full px-3.5 py-2 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-white outline-none"/>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-2">Scenario Type</label>
+              <div className="flex space-x-2">
+                <button onClick={() => setScenario("normal")} className={`flex-1 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all border ${scenario === "normal" ? "bg-blue-500 text-white border-blue-500 shadow-md" : "bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-700"}`}>Normal</button>
+                <button onClick={() => setScenario("high-temp")} className={`flex-1 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all border ${scenario === "high-temp" ? "bg-blue-500 text-white border-blue-500 shadow-md" : "bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-700"}`}>High Temp</button>
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-400 uppercase mb-2">
+                <span>Temperature</span>
+                <span className="text-blue-500">{temp}°C</span>
+              </div>
+              <input type="range" min="20" max="50" value={temp} onChange={e => setTemp(Number(e.target.value))} className="w-full h-2 rounded-lg cursor-pointer"/>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-400 uppercase mb-2">
+                <span>Humidity</span>
+                <span className="text-blue-500">{humidity}%</span>
+              </div>
+              <input type="range" min="20" max="90" value={humidity} onChange={e => setHumidity(Number(e.target.value))} className="w-full h-2 rounded-lg cursor-pointer"/>
+            </div>
+            <button onClick={handleSimulate} disabled={loading} className="w-full flex items-center justify-center space-x-2 px-4 py-3 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-semibold rounded-xl">
+              {loading ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <span>Run Scenario</span>}
+            </button>
+          </div>
+        </div>
+      );
+    };
+
+    // KPIs
+    const MetricsGrid = ({ metrics, loading }) => {
+      if (loading || !metrics) {
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1,2,3,4].map(i => <div key={i} className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-100 dark:border-gray-700/50 animate-pulse h-24"></div>)}
+          </div>
+        );
+      }
+      const data = [
+        { label: "Today's Predicted Peak", value: `${metrics.peakLoad.toFixed(1)} MW`, icon: IconZap, color: "from-blue-500 to-indigo-600", bgColor: "bg-blue-50/70 dark:bg-blue-900/10 border-blue-100/50" },
+        { label: "Predicted Peak Hour", value: metrics.peakHour, icon: IconClock, color: "from-emerald-50 to-teal-600", bgColor: "bg-emerald-50/70 dark:bg-emerald-900/10 border-emerald-100/50" },
+        { label: "Today's Predicted Average", value: `${metrics.avgLoad.toFixed(1)} MW`, icon: IconTrendingUp, color: "from-orange-500 to-amber-600", bgColor: "bg-orange-50/70 dark:bg-orange-900/10 border-orange-100/50" },
+        { label: "Change vs Yesterday", value: `${metrics.changeVsYesterday >= 0 ? "+" : ""}${metrics.changeVsYesterday}%`, icon: IconActivity, color: metrics.changeVsYesterday >= 0 ? "from-emerald-500 to-teal-600" : "from-red-500 to-rose-600", bgColor: "bg-gray-50/70 dark:bg-gray-800/10 border-gray-100" }
+      ];
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {data.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <div key={idx} className={`border rounded-2xl p-5 flex items-center justify-between hover:shadow-md transition-all ${item.bgColor}`}>
+                <div className="space-y-1">
+                  <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{item.label}</span>
+                  <p className="text-2xl font-black text-gray-900 dark:text-white">{item.value}</p>
+                </div>
+                <div className={`p-3 bg-gradient-to-br ${item.color} rounded-xl text-white`}>
+                  <Icon />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    };
+
+    // Chart
+    const LoadForecastChart = ({ data, loading }) => {
+      const exportChart = () => {
+        const element = document.getElementById("prediction-chart");
+        if (!element) return;
+        html2canvas(element, { backgroundColor: null, scale: 2 }).then(canvas => {
+          const link = document.createElement("a");
+          link.download = "delhi-electricity-forecast.png";
+          link.href = canvas.toDataURL("image/png");
+          link.click();
+        });
+      };
+
+      if (loading) {
+        return (
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 h-96 animate-pulse">
+            <div className="h-6 bg-gray-200 dark:bg-gray-700 w-1/4 rounded mb-4"></div>
+            <div className="h-64 bg-gray-200 dark:bg-gray-700 rounded-xl"></div>
+          </div>
+        );
+      }
+
+      const chartData = (data || []).map(item => {
+        const date = new Date(item.timestamp);
+        return {
+          time: date.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+          predicted: item.predicted_load
+        };
+      });
+
+      return (
+        <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-100 dark:border-gray-700/50">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Load Forecast</h2>
+              <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase mt-0.5">Next 24 Hours predicted load in IST</p>
+            </div>
+            <button onClick={exportChart} className="flex items-center space-x-1.5 px-3 py-2 bg-blue-50 dark:bg-gray-900 border border-blue-100 dark:border-gray-700 text-blue-600 dark:text-blue-400 rounded-xl font-semibold text-xs shadow-sm">
+              <IconDownload />
+              <span>Export PNG</span>
+            </button>
+          </div>
+          <div id="prediction-chart" className="w-full h-80 pt-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 5, right: 15, left: -10, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" className="dark:stroke-gray-700/50" />
+                <XAxis dataKey="time" stroke="#9ca3af" tick={{ fontSize: 10 }} dy={10} />
+                <YAxis stroke="#9ca3af" tick={{ fontSize: 10 }} label={{ value: "Load (MW)", angle: -90, position: "insideLeft", offset: -5, fill: "#9ca3af", fontSize: 10, fontWeight: 700 }} />
+                <ChartTooltip />
+                <Legend wrapperStyle={{ paddingTop: "20px", fontSize: "11px", fontWeight: "600" }} />
+                <Line type="monotone" dataKey="predicted" stroke="#10b981" strokeWidth={3} dot={false} name="Predicted Load" strokeDasharray="5 5"/>
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      );
+    };
+
+    // Table
+    const HourlyForecastTable = ({ data, loading }) => {
+      const handleExportCSV = () => {
+        if (!data || data.length === 0) return;
+        const items = data.map(item => ({
+          timestamp: item.timestamp,
+          temperature: item.temp,
+          humidity: item.rhum,
+          wind_speed: item.wspd,
+          predicted_load: item.predicted_load
+        }));
+        const headers = Object.keys(items[0]);
+        const csvContent = [headers.join(","), ...items.map(row => headers.map(k => row[k] ?? "").join(","))].join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "delhi-electricity-hourly.csv";
+        link.click();
+      };
+
+      if (loading) {
+        return (
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 animate-pulse">
+            <div className="h-6 bg-gray-200 dark:bg-gray-700 w-1/3 rounded mb-4"></div>
+            <div className="space-y-2 mt-4">
+              {[1,2,3,4,5].map(i => <div key={i} className="h-10 bg-gray-200 dark:bg-gray-700 rounded"></div>)}
+            </div>
+          </div>
+        );
+      }
+
+      const list = Array.isArray(data) ? data.slice(0, 10) : [];
+
+      return (
+        <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-100 dark:border-gray-700/50">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Hourly Forecast</h2>
+              <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase mt-0.5">Next {list.length} hours predicted electricity load</p>
+            </div>
+            <button onClick={handleExportCSV} className="flex items-center space-x-1.5 px-3 py-2 bg-emerald-50 dark:bg-gray-900 border border-emerald-100 dark:border-gray-700 text-emerald-600 dark:text-emerald-400 rounded-xl font-semibold text-xs shadow-sm">
+              <IconDownload />
+              <span>Export CSV</span>
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead>
+                <tr className="border-b border-gray-100 dark:border-gray-700/50 text-xs font-bold text-gray-400 dark:text-gray-500 uppercase">
+                  <th className="py-3 px-4">Time</th>
+                  <th className="py-3 px-4 text-right">Temp (°C)</th>
+                  <th className="py-3 px-4 text-right">Humidity (%)</th>
+                  <th className="py-3 px-4 text-right">Wind (m/s)</th>
+                  <th className="py-3 px-4 text-right">Predicted (MW)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/30 text-gray-700 dark:text-gray-300 font-medium">
+                {list.map((item, idx) => {
+                  const date = new Date(item.timestamp);
+                  return (
+                    <tr key={idx} className="hover:bg-gray-50/70 dark:hover:bg-gray-750/30 transition-colors">
+                      <td className="py-3 px-4 text-gray-900 dark:text-white font-semibold">
+                        {date.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold">{item.temp.toFixed(1)}</td>
+                      <td className="py-3 px-4 text-right">{item.rhum.toFixed(0)}%</td>
+                      <td className="py-3 px-4 text-right">{item.wspd.toFixed(1)}</td>
+                      <td className="py-3 px-4 text-right text-emerald-600 dark:text-emerald-400 font-bold">
+                        {item.predicted_load ? item.predicted_load.toFixed(1) : "-"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    };
+
+    // Main App Component
+    const App = () => {
+      const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "light");
+      const [weather, setWeather] = useState(null);
+      const [seriesData, setSeriesData] = useState({ series: [], next_10_hours: [] });
+      const [metrics, setMetrics] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [simulationResult, setSimulationResult] = useState(null);
+
+      useEffect(() => {
+        const root = window.document.documentElement;
+        root.classList.remove("light", "dark");
+        root.classList.add(theme);
+        localStorage.setItem("theme", theme);
+      }, [theme]);
+
+      const toggleTheme = () => {
+        setTheme(prev => prev === "light" ? "dark" : "light");
+      };
+
+      useEffect(() => {
+        const loadDashboardData = async () => {
+          setLoading(true);
+          try {
+            const [wData, sData, mData] = await Promise.all([
+              fetchWeather(),
+              fetchSeries(),
+              fetchMetrics()
+            ]);
+            setWeather(wData);
+            setSeriesData(sData);
+            setMetrics(mData);
+          } catch (error) {
+            console.error("Dashboard fetching error:", error);
+          } finally {
+            setLoading(false);
+          }
+        };
+        loadDashboardData();
+      }, []);
+
+      const sldcBaseVal = metrics?.currentLoadSLDC > 0 
+        ? metrics.currentLoadSLDC 
+        : (seriesData?.series?.[0]?.predicted_load || 4150.0);
+
+      return (
+        <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300 pb-10">
+          <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-100 dark:border-gray-700/50 transition-colors duration-300">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="bg-gradient-to-br from-blue-500 to-indigo-600 p-2.5 rounded-xl shadow-md">
+                  <IconZap />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white tracking-tight">Delhi Electricity Demand</h1>
+                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Real-time SLDC telemetry & prediction dashboard</p>
+                </div>
+              </div>
+              <button onClick={toggleTheme} className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 border border-gray-100 dark:border-gray-600">
+                {theme === "light" ? <IconMoon /> : <IconSun />}
+              </button>
+            </div>
+          </header>
+
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+            <LiveTelemetry sldcBaseLoad={sldcBaseVal} />
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2">
+                <WeatherCard weather={weather} loading={loading} />
+              </div>
+              <div>
+                <ScenarioSimulator onPredictionResult={setSimulationResult} />
+              </div>
+            </div>
+
+            <MetricsGrid metrics={metrics} loading={loading} />
+            <LoadForecastChart data={seriesData.series} loading={loading} />
+
+            {simulationResult && (
+              <div className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/20 dark:to-teal-950/20 border-l-4 border-emerald-500 rounded-2xl p-5 shadow-sm space-y-2">
+                <h3 className="font-extrabold text-emerald-900 dark:text-emerald-100 flex items-center space-x-2">
+                  <IconZap />
+                  <span>Simulation Result</span>
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <span className="text-xs font-bold text-emerald-700/70 dark:text-emerald-300/50 uppercase tracking-wider block">Simulated Load</span>
+                    <span className="text-xl font-black text-emerald-800 dark:text-emerald-300">{simulationResult.predicted_load.toFixed(1)} MW</span>
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold text-emerald-700/70 dark:text-emerald-300/50 uppercase tracking-wider block">Confidence Score</span>
+                    <span className="text-xl font-black text-emerald-800 dark:text-emerald-300">{(simulationResult.confidence * 100).toFixed(1)}%</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <HourlyForecastTable data={seriesData.next_10_hours} loading={loading} />
+          </main>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>

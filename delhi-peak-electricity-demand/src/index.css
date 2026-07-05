@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans;
+  }
+}
+
+/* Custom styling for range inputs to ensure Safari/Chrome compatibility and rich design */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+}
+
+/* WebKit (Chrome, Safari, Opera) Track */
+input[type="range"]::-webkit-slider-runnable-track {
+  background: #cbd5e1; /* Slate 300 - clearly visible off-white/light gray in light mode */
+  height: 6px;
+  border-radius: 9999px;
+  transition: background-color 0.2s;
+}
+
+.dark input[type="range"]::-webkit-slider-runnable-track {
+  background: #475569; /* Slate 600 - clearly visible in dark mode */
+}
+
+/* WebKit Thumb */
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -5px; /* Center thumb on track in Safari */
+  background-color: #3b82f6; /* Blue 500 */
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  transition: transform 0.1s ease, background-color 0.2s;
+}
+
+.dark input[type="range"]::-webkit-slider-thumb {
+  border-color: #1e293b; /* Slate 800 */
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  background-color: #2563eb; /* Blue 600 */
+}
+
+input[type="range"]:focus {
+  outline: none;
+}
+
+/* Mozilla Firefox Track */
+input[type="range"]::-moz-range-track {
+  background: #cbd5e1;
+  height: 6px;
+  border-radius: 9999px;
+}
+
+.dark input[type="range"]::-moz-range-track {
+  background: #475569;
+}
+
+/* Mozilla Firefox Thumb */
+input[type="range"]::-moz-range-thumb {
+  background-color: #3b82f6;
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  transition: transform 0.1s ease;
+  cursor: pointer;
+}
+
+.dark input[type="range"]::-moz-range-thumb {
+  border-color: #1e293b;
+}
+
+input[type="range"]::-moz-range-thumb:hover {
+  transform: scale(1.15);
+}
